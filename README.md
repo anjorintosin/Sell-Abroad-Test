@@ -138,7 +138,7 @@ npm run db:migrate
 ```bash
 npm run db:seed
 ```
-This populates `subscription_plans` with Stripe price IDs so you can create subscriptions.
+This populates `subscription_plans` with Stripe price IDs so you can create subscriptions in order to test subscription.
 
 7. Start Redis:
 ```bash
