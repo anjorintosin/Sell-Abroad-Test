@@ -5,6 +5,15 @@ import stripe from '@config/stripe';
 import env from '@config/env';
 import logger from '@shared/utils/logger';
 import { NotFoundError, ConflictError, AuthorizationError } from '@shared/errors/app-error';
+import {
+  SUBSCRIPTION_STATUS,
+  SUBSCRIPTION_CONFLICT_MESSAGES,
+  SUBSCRIPTION_CONFLICT_ACTION,
+  SUBSCRIPTION_MESSAGES,
+  LOG,
+  STRIPE,
+  INVOICE_STATUS,
+} from '@shared/constants';
 
 class SubscriptionService {
   async create(merchantId: string, planId?: string) {
@@ -14,23 +23,16 @@ class SubscriptionService {
     }
 
     const existingSubscription = await subscriptionRepository.findByMerchantId(merchantId);
-    if (existingSubscription && existingSubscription.status !== 'canceled') {
-      const statusMessages: Record<string, string> = {
-        active: 'You already have an active subscription. Please cancel your current subscription before creating a new one.',
-        past_due: 'You have a subscription with a past due payment. Please update your payment method or pay the outstanding balance before creating a new subscription.',
-        unpaid: 'You have an unpaid subscription. Please resolve the payment issue before creating a new subscription.',
-        trialing: 'You are currently on a trial subscription. Please wait for the trial to end or cancel it before creating a new subscription.',
-        incomplete: 'You have an incomplete subscription. Please complete the payment process or cancel it before creating a new subscription.',
-      };
-
-      const message = statusMessages[existingSubscription.status] || 
-        `You already have a subscription with status "${existingSubscription.status}". Please cancel your current subscription before creating a new one.`;
+    if (existingSubscription && existingSubscription.status !== SUBSCRIPTION_STATUS.CANCELED) {
+      const message =
+        SUBSCRIPTION_CONFLICT_MESSAGES[existingSubscription.status] ??
+        SUBSCRIPTION_MESSAGES.CONFLICT_DEFAULT(existingSubscription.status);
 
       throw new ConflictError(message, {
         merchantId,
         existingSubscriptionId: existingSubscription.id,
         status: existingSubscription.status,
-        action: 'Cancel your current subscription or resolve any payment issues before creating a new one.',
+        action: SUBSCRIPTION_CONFLICT_ACTION,
       });
     }
 
@@ -41,7 +43,7 @@ class SubscriptionService {
         throw new NotFoundError('Subscription plan', { planId });
       }
       if (!plan.is_active) {
-        throw new ConflictError('Subscription plan is not active', { planId });
+        throw new ConflictError(SUBSCRIPTION_MESSAGES.PLAN_NOT_ACTIVE, { planId });
       }
       priceId = plan.stripe_price_id;
     }
@@ -63,7 +65,7 @@ class SubscriptionService {
 
       stripeCustomerId = customer.id;
 
-      logger.info('[MERCHANT] action=stripe_customer_created', {
+      logger.info(LOG.MERCHANT.ACTION_STRIPE_CUSTOMER_CREATED, {
         merchantId,
         stripeCustomerId: customer.id,
       });
@@ -87,17 +89,17 @@ class SubscriptionService {
         expand: ['latest_invoice.payment_intent'],
       });
     } catch (error: any) {
-      if (error.code === 'resource_missing' && error.param === 'items[0][price]') {
-        logger.error('[SUBSCRIPTION] invalid_price_id', {
+      if (error.code === STRIPE.RESOURCE_MISSING && error.param === STRIPE.PARAM_PRICE) {
+        logger.error(LOG.SUBSCRIPTION.INVALID_PRICE_ID, {
           merchantId,
           priceId,
           planId,
           error: error.message,
         });
-        throw new NotFoundError(`Stripe price '${priceId}' does not exist. Please ensure the price ID is valid in your Stripe account.`, {
+        throw new NotFoundError(SUBSCRIPTION_MESSAGES.PRICE_NOT_FOUND(priceId), {
           priceId,
           planId,
-          hint: 'If using a subscription plan from the database, ensure the stripe_price_id matches a valid price in your Stripe account',
+          hint: SUBSCRIPTION_MESSAGES.PRICE_HINT,
         });
       }
       throw error;
@@ -115,11 +117,11 @@ class SubscriptionService {
       clientSecret = setupIntent.client_secret;
     }
 
-    if (subscription.status === 'incomplete' && invoice?.id) {
+    if (subscription.status === SUBSCRIPTION_STATUS.INCOMPLETE && invoice?.id) {
       try {
         let finalInvoice = invoice;
-        
-        if (invoice.status === 'draft') {
+
+        if (invoice.status === INVOICE_STATUS.DRAFT) {
           finalInvoice = await stripe.invoices.finalizeInvoice(invoice.id);
         } else if (typeof invoice === 'string') {
           finalInvoice = await stripe.invoices.retrieve(invoice);
@@ -129,22 +131,22 @@ class SubscriptionService {
 
         if (finalInvoice.hosted_invoice_url) {
           checkoutUrl = finalInvoice.hosted_invoice_url;
-          logger.info('[SUBSCRIPTION] using_hosted_invoice_url', {
+          logger.info(LOG.SUBSCRIPTION.USING_HOSTED_INVOICE_URL, {
             merchantId,
             subscriptionId: subscription.id,
             invoiceId: finalInvoice.id,
           });
         } else {
-          logger.warn('[SUBSCRIPTION] no_hosted_invoice_url_available', {
+          logger.warn(LOG.SUBSCRIPTION.NO_HOSTED_INVOICE_URL_AVAILABLE, {
             merchantId,
             subscriptionId: subscription.id,
             invoiceId: finalInvoice.id,
             invoiceStatus: finalInvoice.status,
-            message: 'Invoice does not have hosted URL. Payment must be completed via clientSecret with Stripe.js',
+            message: SUBSCRIPTION_MESSAGES.NO_HOSTED_URL,
           });
         }
       } catch (error: any) {
-        logger.error('[SUBSCRIPTION] failed_to_get_payment_url', {
+        logger.error(LOG.SUBSCRIPTION.FAILED_TO_GET_PAYMENT_URL, {
           merchantId,
           subscriptionId: subscription.id,
           error: error.message,
@@ -162,15 +164,14 @@ class SubscriptionService {
       cancel_at_period_end: subscription.cancel_at_period_end || false,
     });
 
-    logger.info('[SUBSCRIPTION] action=created', {
+    logger.info(LOG.SUBSCRIPTION.ACTION_CREATED, {
       merchantId,
       subscriptionId: subscription.id,
       status: subscription.status,
     });
 
-
     const requires3DS = !!clientSecret;
-    const requiresPayment = subscription.status === 'incomplete';
+    const requiresPayment = subscription.status === SUBSCRIPTION_STATUS.INCOMPLETE;
 
     return {
       subscriptionId: subscription.id,
@@ -207,7 +208,7 @@ class SubscriptionService {
   async updateFromStripeEvent(stripeSubscription: any) {
     const subscription = await subscriptionRepository.findByStripeSubscriptionId(stripeSubscription.id);
     if (!subscription) {
-      logger.warn('[SUBSCRIPTION] subscription_not_found', {
+      logger.warn(LOG.SUBSCRIPTION.SUBSCRIPTION_NOT_FOUND, {
         stripeSubscriptionId: stripeSubscription.id,
       });
       return null;
@@ -227,7 +228,7 @@ class SubscriptionService {
 
     await subscriptionRepository.updateByStripeSubscriptionId(stripeSubscription.id, updateData);
 
-    logger.info('[SUBSCRIPTION] action=updated_from_webhook', {
+    logger.info(LOG.SUBSCRIPTION.ACTION_UPDATED_FROM_WEBHOOK, {
       subscriptionId: subscription.id,
       merchantId: subscription.merchant_id,
       status: stripeSubscription.status,

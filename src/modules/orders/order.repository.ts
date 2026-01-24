@@ -1,19 +1,20 @@
 import Order from './order.model';
-import { Op } from 'sequelize';
+import { ORDER_STATUS } from '@shared/constants';
+import type { OrderStatus } from '@shared/constants';
 
 class OrderRepository {
   async create(data: {
     merchant_id: string;
     amount: number;
     currency: string;
-    status?: 'pending' | 'paid' | 'payment_failed';
+    status?: OrderStatus;
     stripe_invoice_id?: string;
   }): Promise<Order> {
     return Order.create({
       merchant_id: data.merchant_id,
       amount: data.amount,
       currency: data.currency,
-      status: data.status || 'pending',
+      status: data.status || ORDER_STATUS.PENDING,
       stripe_invoice_id: data.stripe_invoice_id,
     });
   }

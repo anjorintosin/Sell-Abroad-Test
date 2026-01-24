@@ -1,8 +1,9 @@
 import { Queue, Worker } from 'bullmq';
 import { bullmqConnection } from './redis';
 import logger from '@shared/utils/logger';
+import { QUEUE, LOG } from '@shared/constants';
 
-export const webhookQueue = new Queue('webhook-processing', {
+export const webhookQueue = new Queue(QUEUE.WEBHOOK_PROCESSING, {
   connection: bullmqConnection,
   defaultJobOptions: {
     attempts: 3,
@@ -16,7 +17,7 @@ export const webhookQueue = new Queue('webhook-processing', {
 });
 
 webhookQueue.on('error', (error) => {
-  logger.error('[QUEUE] error', { error: error.message });
+  logger.error(LOG.QUEUE.ERROR, { error: error.message });
 });
 
 export default webhookQueue;

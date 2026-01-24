@@ -4,6 +4,7 @@ import { generateToken } from '@shared/utils/jwt.helper';
 import logger from '@shared/utils/logger';
 import { ConflictError, AuthenticationError, NotFoundError } from '@shared/errors/app-error';
 import stripe from '@config/stripe';
+import { LOG } from '@shared/constants';
 
 class MerchantService {
   async signup(data: { email: string; password: string; name: string }) {
@@ -27,7 +28,7 @@ class MerchantService {
       email: merchant.email,
     });
 
-    logger.info('[MERCHANT] action=signup', {
+    logger.info(LOG.MERCHANT.ACTION_SIGNUP, {
       merchantId: merchant.id,
       email: merchant.email,
       action: 'merchant_registered',
@@ -65,7 +66,7 @@ class MerchantService {
       email: merchant.email,
     });
 
-    logger.info('[MERCHANT] action=login', {
+    logger.info(LOG.MERCHANT.ACTION_LOGIN, {
       merchantId: merchant.id,
       email: merchant.email,
       action: 'merchant_logged_in',
@@ -103,7 +104,7 @@ class MerchantService {
       stripe_customer_id: customer.id,
     });
 
-    logger.info('[MERCHANT] action=stripe_customer_created', {
+    logger.info(LOG.MERCHANT.ACTION_STRIPE_CUSTOMER_CREATED, {
       merchantId,
       stripeCustomerId: customer.id,
     });

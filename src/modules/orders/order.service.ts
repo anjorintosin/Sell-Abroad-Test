@@ -4,6 +4,10 @@ import stripe from '@config/stripe';
 import logger from '@shared/utils/logger';
 import { NotFoundError, AuthorizationError } from '@shared/errors/app-error';
 import Order from './order.model';
+import { ORDER_STATUS, INVOICE_STATUS, LOG } from '@shared/constants';
+import type { OrderStatus } from '@shared/constants';
+
+type OrderPaidStatus = typeof ORDER_STATUS.PAID | typeof ORDER_STATUS.PAYMENT_FAILED;
 
 interface OrderResponse {
   id: string;
@@ -11,7 +15,7 @@ interface OrderResponse {
   merchant_id: string;
   amount: number;
   currency: string;
-  status: 'pending' | 'paid' | 'payment_failed';
+  status: OrderStatus;
   stripeInvoiceId?: string | null;
   stripe_invoice_id?: string | null;
   checkoutUrl?: string | null;
@@ -29,10 +33,10 @@ class OrderService {
       merchant_id: data.merchantId,
       amount: data.amount,
       currency: data.currency,
-      status: 'pending',
+      status: ORDER_STATUS.PENDING,
     });
 
-    logger.info('[ORDER] action=created', {
+    logger.info(LOG.ORDER.ACTION_CREATED, {
       orderId: order.id,
       merchantId: data.merchantId,
       amount: data.amount,
@@ -56,10 +60,10 @@ class OrderService {
     return orderRepository.findByStripeInvoiceId(stripeInvoiceId);
   }
 
-  async updateByStripeInvoiceId(stripeInvoiceId: string, status: 'paid' | 'payment_failed'): Promise<Order | null> {
+  async updateByStripeInvoiceId(stripeInvoiceId: string, status: OrderPaidStatus): Promise<Order | null> {
     const order = await orderRepository.findByStripeInvoiceId(stripeInvoiceId);
     if (!order) {
-      logger.warn('[ORDER] order_not_found_by_invoice', {
+      logger.warn(LOG.ORDER.ORDER_NOT_FOUND_BY_INVOICE, {
         stripeInvoiceId,
       });
       return null;
@@ -69,7 +73,7 @@ class OrderService {
       status,
     });
 
-    logger.info('[ORDER] action=updated_by_invoice', {
+    logger.info(LOG.ORDER.ACTION_UPDATED_BY_INVOICE, {
       orderId: order.id,
       merchantId: order.merchant_id,
       status,
@@ -88,7 +92,7 @@ class OrderService {
           try {
             const invoice = await stripe.invoices.retrieve(order.stripe_invoice_id);
             if (invoice.subscription) {
-              logger.debug('[ORDER] filtering_subscription_order', {
+              logger.debug(LOG.ORDER.FILTERING_SUBSCRIPTION_ORDER, {
                 orderId: order.id,
                 invoiceId: order.stripe_invoice_id,
                 subscriptionId: invoice.subscription,
@@ -96,7 +100,7 @@ class OrderService {
               return null;
             }
           } catch (error: any) {
-            logger.warn('[ORDER] failed_to_check_invoice_for_subscription', {
+            logger.warn(LOG.ORDER.FAILED_TO_CHECK_INVOICE_FOR_SUBSCRIPTION, {
               orderId: order.id,
               invoiceId: order.stripe_invoice_id,
               error: error.message,
@@ -112,7 +116,7 @@ class OrderService {
     const ordersWithCheckout = await Promise.all(
       nonSubscriptionOrders.map(async (order): Promise<OrderResponse> => {
         const orderData = order.toJSON() as OrderResponse;
-        if (order.status === 'pending') {
+        if (order.status === ORDER_STATUS.PENDING) {
           const checkoutUrl = await this.getCheckoutUrl(order.id, merchantId);
           return {
             ...orderData,
@@ -138,7 +142,7 @@ class OrderService {
       });
     }
 
-    const checkoutUrl = order.status === 'pending' 
+    const checkoutUrl = order.status === ORDER_STATUS.PENDING 
       ? await this.getCheckoutUrl(orderId, merchantId) 
       : null;
 
@@ -188,16 +192,19 @@ class OrderService {
         stripe_customer_id: customer.id,
       });
       stripeCustomerId = customer.id;
-      logger.info('[ORDER] stripe_customer_created_for_invoice', {
+      logger.info(LOG.ORDER.STRIPE_CUSTOMER_CREATED_FOR_INVOICE, {
         merchantId,
         customerId: customer.id,
       });
     }
 
+    const currency = order.currency.toLowerCase();
     const invoice = await stripe.invoices.create({
       customer: stripeCustomerId,
+      currency,
       collection_method: 'charge_automatically',
       auto_advance: false,
+      pending_invoice_items_behavior: 'exclude',
       metadata: {
         order_id: orderId,
         merchant_id: merchantId,
@@ -205,16 +212,11 @@ class OrderService {
       description: `Invoice for Order #${orderId.substring(0, 8)}`,
     });
 
-    // Reduce race window: persist invoice id immediately (before finalize/webhooks)
-    await orderRepository.update(orderId, {
-      stripe_invoice_id: invoice.id,
-    });
-
     await stripe.invoiceItems.create({
       customer: stripeCustomerId,
       invoice: invoice.id,
       amount: Math.round(parseFloat(order.amount.toString()) * 100),
-      currency: order.currency.toLowerCase(),
+      currency,
       description: `Order #${orderId.substring(0, 8)}`,
       metadata: {
         order_id: orderId,
@@ -228,7 +230,7 @@ class OrderService {
       stripe_invoice_id: finalizedInvoice.id,
     });
 
-    logger.info('[ORDER] invoice_created_for_order', {
+    logger.info(LOG.ORDER.INVOICE_CREATED_FOR_ORDER, {
       orderId,
       invoiceId: finalizedInvoice.id,
       merchantId,
@@ -252,7 +254,7 @@ class OrderService {
       }
 
       if (!order.stripe_invoice_id) {
-        logger.info('[ORDER] creating_invoice_for_checkout_url', {
+        logger.info(LOG.ORDER.CREATING_INVOICE_FOR_CHECKOUT_URL, {
           orderId,
           merchantId,
         });
@@ -263,8 +265,8 @@ class OrderService {
       try {
         let invoice = await stripe.invoices.retrieve(order.stripe_invoice_id);
         
-        if (invoice.status === 'draft') {
-          logger.info('[ORDER] finalizing_draft_invoice', {
+        if (invoice.status === INVOICE_STATUS.DRAFT) {
+          logger.info(LOG.ORDER.FINALIZING_DRAFT_INVOICE, {
             orderId,
             invoiceId: order.stripe_invoice_id,
           });
@@ -272,7 +274,7 @@ class OrderService {
         }
         
         if (invoice.hosted_invoice_url) {
-          logger.info('[ORDER] checkout_url_from_invoice', {
+          logger.info(LOG.ORDER.CHECKOUT_URL_FROM_INVOICE, {
             orderId,
             invoiceId: order.stripe_invoice_id,
             invoiceStatus: invoice.status,
@@ -280,22 +282,22 @@ class OrderService {
           return invoice.hosted_invoice_url;
         }
         
-        if (invoice.status === 'paid') {
-          logger.info('[ORDER] invoice_already_paid', {
+        if (invoice.status === INVOICE_STATUS.PAID) {
+          logger.info(LOG.ORDER.INVOICE_ALREADY_PAID, {
             orderId,
             invoiceId: order.stripe_invoice_id,
           });
           return null;
         }
         
-        logger.warn('[ORDER] invoice_no_hosted_url', {
+        logger.warn(LOG.ORDER.INVOICE_NO_HOSTED_URL, {
           orderId,
           invoiceId: order.stripe_invoice_id,
           invoiceStatus: invoice.status,
         });
         return null;
       } catch (error: any) {
-        logger.error('[ORDER] failed_to_retrieve_invoice', {
+        logger.error(LOG.ORDER.FAILED_TO_RETRIEVE_INVOICE, {
           orderId,
           invoiceId: order.stripe_invoice_id,
           error: error.message,
@@ -303,7 +305,7 @@ class OrderService {
         return null;
       }
     } catch (error: any) {
-      logger.error('[ORDER] failed_to_get_checkout_url', {
+      logger.error(LOG.ORDER.FAILED_TO_GET_CHECKOUT_URL, {
         orderId,
         merchantId,
         error: error.message,

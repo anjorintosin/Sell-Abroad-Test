@@ -4,6 +4,7 @@ import webhookService from '@modules/webhooks/webhook.service';
 import stripeEventRepository from '@modules/webhooks/stripe-event.repository';
 import stripe from '@config/stripe';
 import logger from '@shared/utils/logger';
+import { QUEUE, LOG } from '@shared/constants';
 
 interface WebhookJobData {
   eventId: string;
@@ -17,11 +18,11 @@ class WebhookWorker {
 
   start() {
     this.worker = new Worker<WebhookJobData>(
-      'webhook-processing',
+      QUEUE.WEBHOOK_PROCESSING,
       async (job: Job<WebhookJobData>) => {
         const { eventId, stripeEventId, eventType, eventData } = job.data;
 
-        logger.info('[WORKER] job=started', {
+        logger.info(LOG.WORKER.JOB_STARTED, {
           jobId: job.id,
           eventId,
           stripeEventId,
@@ -35,7 +36,7 @@ class WebhookWorker {
 
           await stripeEventRepository.markAsProcessed(eventId);
 
-          logger.info('[WORKER] job=completed', {
+          logger.info(LOG.WORKER.JOB_COMPLETED, {
             jobId: job.id,
             eventId,
             stripeEventId,
@@ -44,7 +45,7 @@ class WebhookWorker {
 
           return { success: true, eventId, eventType };
         } catch (error: any) {
-          logger.error('[WORKER] job=failed', {
+          logger.error(LOG.WORKER.JOB_FAILED, {
             jobId: job.id,
             eventId,
             stripeEventId,
@@ -66,28 +67,28 @@ class WebhookWorker {
     );
 
     this.worker.on('completed', (job) => {
-      logger.info('[WORKER] job=completed', {
+      logger.info(LOG.WORKER.JOB_COMPLETED, {
         jobId: job.id,
         eventType: job.data.eventType,
       });
     });
 
     this.worker.on('failed', (job, err) => {
-      logger.error('[WORKER] job=failed', {
+      logger.error(LOG.WORKER.JOB_FAILED, {
         jobId: job?.id,
         eventId: job?.data.eventId,
         error: err.message,
       });
     });
 
-    logger.info('[WORKER] webhook_worker=started');
+    logger.info(LOG.WORKER.WEBHOOK_WORKER_STARTED);
   }
 
   stop() {
     if (this.worker) {
       this.worker.close();
       this.worker = null;
-      logger.info('[WORKER] webhook_worker=stopped');
+      logger.info(LOG.WORKER.WEBHOOK_WORKER_STOPPED);
     }
   }
 }

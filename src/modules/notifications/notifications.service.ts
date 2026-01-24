@@ -2,6 +2,7 @@ import emailService from './email.service';
 import emailTemplates from './email-templates';
 import logger from '@shared/utils/logger';
 import env from '@config/env';
+import { LOG, DEFAULT_BILLING_BASE_URL, BILLING_PATH } from '@shared/constants';
 
 interface PaymentFailedData {
   merchantName: string;
@@ -27,7 +28,7 @@ class NotificationsService {
     try {
       const html = emailTemplates.paymentFailedTemplate({
         ...data,
-        updatePaymentUrl: data.updatePaymentUrl || `${env.frontend_url || 'https://app.sellabroad.com'}/settings/billing`,
+        updatePaymentUrl: data.updatePaymentUrl || `${env.frontend_url || DEFAULT_BILLING_BASE_URL}${BILLING_PATH}`,
       });
 
       const subject = `Payment Failed - Action Required (Invoice: ${data.invoiceId})`;
@@ -39,7 +40,7 @@ class NotificationsService {
       );
 
       if (sent) {
-        logger.info('[NOTIFICATION] payment_failed_email_sent', {
+        logger.info(LOG.NOTIFICATION.PAYMENT_FAILED_EMAIL_SENT, {
           merchantEmail: data.merchantEmail,
           invoiceId: data.invoiceId,
           attemptCount: data.attemptCount,
@@ -48,7 +49,7 @@ class NotificationsService {
 
       return sent;
     } catch (error: any) {
-      logger.error('[NOTIFICATION] payment_failed_email_error', {
+      logger.error(LOG.NOTIFICATION.PAYMENT_FAILED_EMAIL_ERROR, {
         error: error.message,
         merchantEmail: data.merchantEmail,
         invoiceId: data.invoiceId,
@@ -75,7 +76,7 @@ class NotificationsService {
       );
 
       if (sent) {
-        logger.info('[NOTIFICATION] payment_succeeded_email_sent', {
+        logger.info(LOG.NOTIFICATION.PAYMENT_SUCCEEDED_EMAIL_SENT, {
           merchantEmail: data.merchantEmail,
           invoiceId: data.invoiceId,
         });
@@ -83,7 +84,7 @@ class NotificationsService {
 
       return sent;
     } catch (error: any) {
-      logger.error('[NOTIFICATION] payment_succeeded_email_error', {
+      logger.error(LOG.NOTIFICATION.PAYMENT_SUCCEEDED_EMAIL_ERROR, {
         error: error.message,
         merchantEmail: data.merchantEmail,
         invoiceId: data.invoiceId,

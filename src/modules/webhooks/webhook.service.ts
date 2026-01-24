@@ -9,15 +9,22 @@ import notificationsService from '@modules/notifications/notifications.service';
 import logger from '@shared/utils/logger';
 import { AuthenticationError } from '@shared/errors/app-error';
 import Stripe from 'stripe';
+import {
+  STRIPE_EVENT,
+  ORDER_STATUS,
+  LOG,
+  WEBHOOK_MESSAGES,
+  STRIPE as STRIPE_CONST,
+} from '@shared/constants';
 
 class WebhookService {
   private async resolveInvoiceFromEvent(event: Stripe.Event): Promise<Stripe.Invoice> {
     const eventType = event.type as string;
-    if (eventType === 'invoice_payment.paid') {
+    if (eventType === STRIPE_EVENT.INVOICE_PAYMENT_PAID) {
       const invoicePayment = event.data.object as any;
       const invoiceId = invoicePayment?.invoice;
       if (!invoiceId || typeof invoiceId !== 'string') {
-        throw new Error('invoice_payment.paid missing invoice id');
+        throw new Error(WEBHOOK_MESSAGES.INVOICE_PAYMENT_PAID_MISSING_INVOICE);
       }
       return await stripe.invoices.retrieve(invoiceId);
     }
@@ -34,36 +41,36 @@ class WebhookService {
 
     if (!webhookSecret || webhookSecret.trim() === '') {
       if (isDevelopment) {
-        logger.warn('[WEBHOOK] development_mode=no_webhook_secret_configured', {
-          message: 'Webhook secret not configured. In development, copy the secret from Stripe CLI output (whsec_...) and set STRIPE_WEBHOOK_SECRET_DEV in .env',
-          hint: 'Run: stripe listen --forward-to localhost:3000/api/webhooks/stripe and copy the webhook signing secret',
+        logger.warn(LOG.WEBHOOK.DEVELOPMENT_MODE_NO_WEBHOOK_SECRET, {
+          message: WEBHOOK_MESSAGES.DEV_NO_SECRET_MESSAGE,
+          hint: WEBHOOK_MESSAGES.DEV_NO_SECRET_HINT,
         });
-        
+
         try {
           const payloadString = Buffer.isBuffer(payload) ? payload.toString('utf8') : payload;
           const parsedBody = JSON.parse(payloadString);
-          
+
           if (!parsedBody.id || !parsedBody.type || !parsedBody.data) {
-            throw new Error('Invalid Stripe event structure');
+            throw new Error(WEBHOOK_MESSAGES.INVALID_STRIPE_EVENT_STRUCTURE);
           }
-          
-          logger.warn('[WEBHOOK] development_mode=signature_verification_skipped', {
+
+          logger.warn(LOG.WEBHOOK.DEVELOPMENT_MODE_SIGNATURE_SKIPPED, {
             eventId: parsedBody.id,
             eventType: parsedBody.type,
           });
-          
+
           return parsedBody as Stripe.Event;
         } catch (error: any) {
-          logger.error('[WEBHOOK] failed_to_parse_payload', {
+          logger.error(LOG.WEBHOOK.FAILED_TO_PARSE_PAYLOAD, {
             error: error.message,
           });
-          throw new AuthenticationError('Invalid webhook payload format', {
+          throw new AuthenticationError(WEBHOOK_MESSAGES.INVALID_WEBHOOK_PAYLOAD, {
             reason: 'parse_error',
           });
         }
       } else {
-        logger.error('[WEBHOOK] webhook_secret_not_configured');
-        throw new AuthenticationError('Webhook secret not configured', {
+        logger.error(LOG.WEBHOOK.WEBHOOK_SECRET_NOT_CONFIGURED);
+        throw new AuthenticationError(WEBHOOK_MESSAGES.WEBHOOK_SECRET_NOT_CONFIGURED, {
           reason: 'missing_secret',
         });
       }
@@ -77,44 +84,44 @@ class WebhookService {
       );
       
       if (isDevelopment) {
-        logger.info('[WEBHOOK] signature_verified', {
+        logger.info(LOG.WEBHOOK.SIGNATURE_VERIFIED, {
           eventId: event.id,
           eventType: event.type,
         });
       }
-      
+
       return event;
     } catch (error: any) {
       if (isDevelopment && !env.stripe.webhookSecretDev) {
-        logger.warn('[WEBHOOK] development_mode=signature_verification_failed_graceful_fallback', {
+        logger.warn(LOG.WEBHOOK.DEVELOPMENT_MODE_VERIFICATION_FAILED_FALLBACK, {
           error: error.message,
-          hint: 'Set STRIPE_WEBHOOK_SECRET_DEV with the secret from Stripe CLI to enable signature verification',
+          hint: WEBHOOK_MESSAGES.DEV_VERIFICATION_FAILED_HINT,
         });
-        
+
         try {
           const payloadString = Buffer.isBuffer(payload) ? payload.toString('utf8') : payload;
           const parsedBody = JSON.parse(payloadString);
-          
+
           if (!parsedBody.id || !parsedBody.type || !parsedBody.data) {
-            throw new Error('Invalid Stripe event structure');
+            throw new Error(WEBHOOK_MESSAGES.INVALID_STRIPE_EVENT_STRUCTURE);
           }
-          
+
           return parsedBody as Stripe.Event;
         } catch (parseError: any) {
-          logger.error('[WEBHOOK] failed_to_parse_payload_after_verification_failure', {
+          logger.error(LOG.WEBHOOK.FAILED_TO_PARSE_AFTER_VERIFICATION, {
             error: parseError.message,
           });
-          throw new AuthenticationError('Invalid webhook signature and payload format', {
+          throw new AuthenticationError(WEBHOOK_MESSAGES.INVALID_SIGNATURE_AND_PAYLOAD, {
             reason: 'signature_mismatch_and_parse_error',
           });
         }
       }
-      
-      logger.error('[WEBHOOK] signature_verification_failed', {
+
+      logger.error(LOG.WEBHOOK.SIGNATURE_VERIFICATION_FAILED, {
         error: error.message,
         stack: error.stack,
       });
-      throw new AuthenticationError('Invalid webhook signature', {
+      throw new AuthenticationError(WEBHOOK_MESSAGES.INVALID_WEBHOOK_SIGNATURE, {
         reason: 'signature_mismatch',
       });
     }
@@ -123,7 +130,7 @@ class WebhookService {
   async persistEvent(event: Stripe.Event) {
     const existingEvent = await stripeEventRepository.findByStripeEventId(event.id);
     if (existingEvent) {
-      logger.info('[WEBHOOK] event_already_processed', {
+      logger.info(LOG.WEBHOOK.EVENT_ALREADY_PROCESSED, {
         eventId: event.id,
         eventType: event.type,
       });
@@ -137,7 +144,7 @@ class WebhookService {
       processed: false,
     });
 
-    logger.info('[WEBHOOK] event=persisted', {
+    logger.info(LOG.WEBHOOK.EVENT_PERSISTED, {
       eventId: event.id,
       eventType: event.type,
     });
@@ -150,7 +157,7 @@ class WebhookService {
     const subscriptionId = invoice.subscription as string;
     const customerId = invoice.customer as string;
 
-    logger.info('[WEBHOOK] event=invoice.payment_succeeded', {
+    logger.info(LOG.WEBHOOK.EVENT_INVOICE_PAYMENT_SUCCEEDED, {
       invoiceId: invoice.id,
       subscriptionId,
       customerId,
@@ -162,19 +169,19 @@ class WebhookService {
     if (subscriptionId) {
       const subscription = await subscriptionRepository.findByStripeSubscriptionId(subscriptionId);
       if (subscription) {
-        logger.info('[WEBHOOK] subscription_found_updating', {
+        logger.info(LOG.WEBHOOK.SUBSCRIPTION_FOUND_UPDATING, {
           subscriptionId,
           currentStatus: subscription.status,
         });
         try {
           const stripeSubscription = await stripe.subscriptions.retrieve(subscriptionId);
           await subscriptionService.updateFromStripeEvent(stripeSubscription);
-          logger.info('[WEBHOOK] subscription_updated_successfully', {
+          logger.info(LOG.WEBHOOK.SUBSCRIPTION_UPDATED_SUCCESSFULLY, {
             subscriptionId,
             newStatus: stripeSubscription.status,
           });
         } catch (error: any) {
-          logger.error('[WEBHOOK] subscription_update_failed', {
+          logger.error(LOG.WEBHOOK.SUBSCRIPTION_UPDATE_FAILED, {
             subscriptionId,
             error: error.message,
             stack: error.stack,
@@ -182,7 +189,7 @@ class WebhookService {
           throw error;
         }
       } else {
-        logger.warn('[WEBHOOK] subscription_not_found_for_invoice', {
+        logger.warn(LOG.WEBHOOK.SUBSCRIPTION_NOT_FOUND_FOR_INVOICE, {
           subscriptionId,
           invoiceId: invoice.id,
           customerId,
@@ -191,31 +198,31 @@ class WebhookService {
     }
 
     if (invoice.id && !subscriptionId) {
-      const order = await orderService.updateByStripeInvoiceId(invoice.id, 'paid');
-      
+      const order = await orderService.updateByStripeInvoiceId(invoice.id, ORDER_STATUS.PAID);
+
       if (order) {
-        logger.info('[WEBHOOK] order=paid', {
+        logger.info(LOG.WEBHOOK.ORDER_PAID, {
           orderId: order.id,
           merchantId: order.merchant_id,
           invoiceId: invoice.id,
         });
       } else {
-        logger.warn('[WEBHOOK] order_not_found_for_invoice', {
+        logger.warn(LOG.WEBHOOK.ORDER_NOT_FOUND_FOR_INVOICE, {
           invoiceId: invoice.id,
           customerId,
-          message: 'Invoice payment succeeded but no order found. This should not happen as orders are created with invoices.',
+          message: WEBHOOK_MESSAGES.NO_ORDER_FOR_INVOICE,
         });
       }
     } else if (invoice.id && subscriptionId) {
-      logger.info('[WEBHOOK] skipping_order_creation_for_subscription', {
+      logger.info(LOG.WEBHOOK.SKIPPING_ORDER_CREATION_FOR_SUBSCRIPTION, {
         invoiceId: invoice.id,
         subscriptionId,
-        message: 'Subscription invoices are tracked via subscriptions, not orders',
+        message: WEBHOOK_MESSAGES.SUBSCRIPTION_INVOICES_TRACKED,
       });
     }
 
     if (!customerId) {
-      logger.warn('[WEBHOOK] missing_customer_id_on_invoice', {
+      logger.warn(LOG.WEBHOOK.MISSING_CUSTOMER_ID_ON_INVOICE, {
         invoiceId: invoice.id,
         subscriptionId,
         sourceEventType: event.type,
@@ -226,7 +233,7 @@ class WebhookService {
 
     const merchant = await merchantRepository.findByStripeCustomerId(customerId);
     if (merchant) {
-      logger.info('[WEBHOOK] merchant=subscription_activated', {
+      logger.info(LOG.WEBHOOK.MERCHANT_SUBSCRIPTION_ACTIVATED, {
         merchantId: merchant.id,
         invoiceId: invoice.id,
         subscriptionId,
@@ -250,7 +257,7 @@ class WebhookService {
     const subscriptionId = invoice.subscription as string;
     const customerId = invoice.customer as string;
 
-    logger.info('[WEBHOOK] event=invoice.payment_failed', {
+    logger.info(LOG.WEBHOOK.EVENT_INVOICE_PAYMENT_FAILED, {
       invoiceId: invoice.id,
       subscriptionId,
       customerId,
@@ -262,19 +269,19 @@ class WebhookService {
     if (subscriptionId) {
       const subscription = await subscriptionRepository.findByStripeSubscriptionId(subscriptionId);
       if (subscription) {
-        logger.info('[WEBHOOK] subscription_found_updating', {
+        logger.info(LOG.WEBHOOK.SUBSCRIPTION_FOUND_UPDATING, {
           subscriptionId,
           currentStatus: subscription.status,
         });
         try {
           const stripeSubscription = await stripe.subscriptions.retrieve(subscriptionId);
           await subscriptionService.updateFromStripeEvent(stripeSubscription);
-          logger.info('[WEBHOOK] subscription_updated_successfully', {
+          logger.info(LOG.WEBHOOK.SUBSCRIPTION_UPDATED_SUCCESSFULLY, {
             subscriptionId,
             newStatus: stripeSubscription.status,
           });
         } catch (error: any) {
-          logger.error('[WEBHOOK] subscription_update_failed', {
+          logger.error(LOG.WEBHOOK.SUBSCRIPTION_UPDATE_FAILED, {
             subscriptionId,
             error: error.message,
             stack: error.stack,
@@ -282,7 +289,7 @@ class WebhookService {
           throw error;
         }
       } else {
-        logger.warn('[WEBHOOK] subscription_not_found_for_invoice', {
+        logger.warn(LOG.WEBHOOK.SUBSCRIPTION_NOT_FOUND_FOR_INVOICE, {
           subscriptionId,
           invoiceId: invoice.id,
           customerId,
@@ -291,31 +298,31 @@ class WebhookService {
     }
 
     if (invoice.id && !subscriptionId) {
-      const order = await orderService.updateByStripeInvoiceId(invoice.id, 'payment_failed');
-      
+      const order = await orderService.updateByStripeInvoiceId(invoice.id, ORDER_STATUS.PAYMENT_FAILED);
+
       if (order) {
-        logger.info('[WEBHOOK] order=payment_failed', {
+        logger.info(LOG.WEBHOOK.ORDER_PAYMENT_FAILED, {
           orderId: order.id,
           merchantId: order.merchant_id,
           invoiceId: invoice.id,
         });
       } else {
-        logger.warn('[WEBHOOK] order_not_found_for_invoice', {
+        logger.warn(LOG.WEBHOOK.ORDER_NOT_FOUND_FOR_INVOICE, {
           invoiceId: invoice.id,
           customerId,
-          message: 'Invoice payment failed but no order found. This should not happen as orders are created with invoices.',
+          message: WEBHOOK_MESSAGES.NO_ORDER_FOR_INVOICE_FAILED,
         });
       }
     } else if (invoice.id && subscriptionId) {
-      logger.info('[WEBHOOK] skipping_order_creation_for_subscription', {
+      logger.info(LOG.WEBHOOK.SKIPPING_ORDER_CREATION_FOR_SUBSCRIPTION, {
         invoiceId: invoice.id,
         subscriptionId,
-        message: 'Subscription invoices are tracked via subscriptions, not orders',
+        message: WEBHOOK_MESSAGES.SUBSCRIPTION_INVOICES_TRACKED,
       });
     }
 
     if (!customerId) {
-      logger.warn('[WEBHOOK] missing_customer_id_on_invoice', {
+      logger.warn(LOG.WEBHOOK.MISSING_CUSTOMER_ID_ON_INVOICE, {
         invoiceId: invoice.id,
         subscriptionId,
         sourceEventType: event.type,
@@ -326,13 +333,13 @@ class WebhookService {
 
     const merchant = await merchantRepository.findByStripeCustomerId(customerId);
     if (merchant) {
-      logger.info('[WEBHOOK] merchant=subscription_past_due', {
+      logger.info(LOG.WEBHOOK.MERCHANT_SUBSCRIPTION_PAST_DUE, {
         merchantId: merchant.id,
         invoiceId: invoice.id,
         subscriptionId,
       });
 
-      const failureReason = (invoice as any).last_payment_error?.message || 'Payment method failed';
+      const failureReason = (invoice as any).last_payment_error?.message || STRIPE_CONST.PAYMENT_METHOD_FAILED;
       const amount = (invoice.amount_due / 100).toFixed(2);
       const currency = invoice.currency.toUpperCase();
 
@@ -352,7 +359,7 @@ class WebhookService {
   async processSubscriptionUpdated(event: Stripe.Event) {
     const subscription = event.data.object as Stripe.Subscription;
 
-    logger.info('[WEBHOOK] event=customer.subscription.updated', {
+    logger.info(LOG.WEBHOOK.EVENT_SUBSCRIPTION_UPDATED, {
       subscriptionId: subscription.id,
       status: subscription.status,
       customerId: subscription.customer as string,
@@ -361,11 +368,10 @@ class WebhookService {
     await subscriptionService.updateFromStripeEvent(subscription);
   }
 
-
   async processEvent(event: Stripe.Event) {
     const transaction = await stripeEventRepository.findByStripeEventId(event.id);
     if (transaction && transaction.processed) {
-      logger.info('[WEBHOOK] event=already_processed', {
+      logger.info(LOG.WEBHOOK.EVENT_ALREADY_PROCESSED, {
         eventId: event.id,
         eventType: event.type,
       });
@@ -374,18 +380,18 @@ class WebhookService {
 
     try {
       const eventType = event.type as string;
-      if (eventType === 'invoice_payment.paid' || eventType === 'invoice.payment_succeeded') {
+      if (eventType === STRIPE_EVENT.INVOICE_PAYMENT_PAID || eventType === STRIPE_EVENT.INVOICE_PAYMENT_SUCCEEDED) {
         await this.processInvoicePaymentSucceeded(event);
       } else {
         switch (event.type) {
-          case 'invoice.payment_failed':
+          case STRIPE_EVENT.INVOICE_PAYMENT_FAILED:
             await this.processInvoicePaymentFailed(event);
             break;
-          case 'customer.subscription.updated':
+          case STRIPE_EVENT.CUSTOMER_SUBSCRIPTION_UPDATED:
             await this.processSubscriptionUpdated(event);
             break;
           default:
-            logger.info('[WEBHOOK] event=unhandled', {
+            logger.info(LOG.WEBHOOK.EVENT_UNHANDLED, {
               eventId: event.id,
               eventType: event.type,
             });
@@ -396,7 +402,7 @@ class WebhookService {
         await stripeEventRepository.markAsProcessed(transaction.id);
       }
     } catch (error: any) {
-      logger.error('[WEBHOOK] event=processing_failed', {
+      logger.error(LOG.WEBHOOK.EVENT_PROCESSING_FAILED, {
         eventId: event.id,
         eventType: event.type,
         error: error.message,
