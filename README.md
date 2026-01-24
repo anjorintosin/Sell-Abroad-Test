@@ -785,26 +785,3 @@ npm run stripe:trigger:payment_failed
 npm run stripe:trigger:subscription_updated
 npm run stripe:trigger:invoice_created
 ```
-
-**Quick setup:**
-```bash
-# Get webhook secret and add to .env automatically
-echo "STRIPE_WEBHOOK_SECRET_DEV=$(npm run stripe:secret --silent)" >> .env
-```
-
-**Note:** These scripts require Stripe CLI to be installed and authenticated. If you prefer, you can run the Stripe CLI commands directly.
-
-## Production Considerations
-
-1. **Environment Variables**: Use secure secret management (AWS Secrets Manager, etc.)
-2. **Database Backups**: Implement regular backups
-3. **Monitoring**: Add APM (DataDog, New Relic, etc.)
-4. **Rate Limiting**: Add rate limiting middleware
-5. **HTTPS**: Ensure all endpoints use HTTPS
-6. **Webhook Security**: Verify webhook signatures (already implemented)
-7. **Error Alerting**: Set up error alerting (Sentry, etc.)
-8. **Scaling**: Consider horizontal scaling for workers
-
-## License
-
-MIT
