@@ -108,18 +108,15 @@ REDIS_PASSWORD=
 
 STRIPE_SECRET_KEY=sk_test_your_key
 STRIPE_WEBHOOK_SECRET=whsec_your_webhook_secret
-STRIPE_PLAN_ID=price_test
-STRIPE_PRICE_ID=price_test
 
-JWT_SECRET=your-secret-key
+JWT_SECRET=
 JWT_EXPIRES_IN=7d
 
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
 SMTP_SECURE=false
-SMTP_USER=your-email@gmail.com
-SMTP_PASS=your-app-password
-SMTP_FROM_EMAIL=your-email@gmail.com
+SMTP_USER=
+SMTP_FROM_EMAIL=
 SMTP_FROM_NAME=SellAbroad
 FRONTEND_URL=http://localhost:5173
 ```
@@ -138,12 +135,18 @@ createdb sellabroad_test
 npm run db:migrate
 ```
 
-6. Start Redis:
+6. Seed subscription plans:
+```bash
+npm run db:seed
+```
+This populates `subscription_plans` with Stripe price IDs so you can create subscriptions.
+
+7. Start Redis:
 ```bash
 redis-server
 ```
 
-7. Set up Stripe webhook forwarding (in a separate terminal):
+8. Set up Stripe webhook forwarding (in a separate terminal):
 
 **Option A: Using Stripe CLI (Recommended for Development):**
 
@@ -178,15 +181,6 @@ The CLI will output:
 # For development (Stripe CLI)
 STRIPE_WEBHOOK_SECRET_DEV=whsec_3f04701ae17466cc4aa4be4b5f3dcedaf4b4300bc6f98a2b059a09b1a86aa949
 
-# For production/staging (from Stripe Dashboard)
-STRIPE_WEBHOOK_SECRET=whsec_production_secret_here
-```
-
-**Quick setup:**
-```bash
-# Get the secret and add to .env automatically
-echo "STRIPE_WEBHOOK_SECRET_DEV=$(npm run stripe:secret --silent)" >> .env
-```
 
 **Note:** 
 - In development, the system will use `STRIPE_WEBHOOK_SECRET_DEV` if set, otherwise falls back to `STRIPE_WEBHOOK_SECRET`
@@ -205,7 +199,7 @@ ngrok http 3000
 # Get webhook secret from dashboard and add to .env
 ```
 
-8. Start the server:
+9. Start the server:
 ```bash
 npm run dev
 ```
@@ -628,31 +622,7 @@ All operations are logged with structured format:
 
 6. **Redis Required**: BullMQ requires Redis - must be running for webhook processing.
 
-## Failure Modes Handling
 
-See [FAILURE_MODES.md](./FAILURE_MODES.md) for detailed documentation on how the system handles:
-- Webhook delays
-- Out-of-order delivery
-- Duplicate events
-- requires_payment_method scenarios
-- Customer removed default payment method
-- Card expired between cycles
-
-## Known Limitations
-
-1. **No Customer Portal**: Customers cannot self-manage subscriptions - requires Stripe Customer Portal integration.
-
-2. **No Proration Handling**: Subscription changes don't handle proration automatically.
-
-3. **No Refund Processing**: Refunds are not handled - would require additional webhook handlers.
-
-4. **Single Currency**: System assumes USD as default (configurable per order).
-
-5. **No Subscription Cancellation Endpoint**: Cancellation must be done via Stripe directly or additional endpoint needed.
-
-6. **No Retry Logic for Failed Webhooks**: Relies on BullMQ retry mechanism - no custom retry logic.
-
-7. **No Webhook Replay**: Cannot replay processed webhooks - would require additional endpoint.
 
 ## Development Workflow
 
