@@ -106,8 +106,8 @@ REDIS_HOST=localhost
 REDIS_PORT=6379
 REDIS_PASSWORD=
 
-STRIPE_SECRET_KEY=sk_test_your_key
-STRIPE_WEBHOOK_SECRET=whsec_your_webhook_secret
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
 
 JWT_SECRET=
 JWT_EXPIRES_IN=7d
@@ -148,7 +148,7 @@ redis-server
 
 8. Set up Stripe webhook forwarding (in a separate terminal):
 
-**Option A: Using Stripe CLI (Recommended for Development):**
+**Option A: Using Stripe CLI **
 
 **Step 1: Get the webhook signing secret**
 
@@ -185,18 +185,7 @@ STRIPE_WEBHOOK_SECRET_DEV=whsec_3f04701ae17466cc4aa4be4b5f3dcedaf4b4300bc6f98a2b
 **Note:** 
 - In development, the system will use `STRIPE_WEBHOOK_SECRET_DEV` if set, otherwise falls back to `STRIPE_WEBHOOK_SECRET`
 - If no webhook secret is configured in development, signature verification is skipped with a warning (for quick testing)
-- In production/staging, signature verification is **required** and will fail if the secret is missing or invalid
 
-**Option B: Using ngrok (Alternative):**
-```bash
-# Install ngrok: https://ngrok.com/download
-ngrok http 3000
-
-# Copy the ngrok URL (e.g., https://abc123.ngrok.io)
-# Add webhook endpoint in Stripe Dashboard:
-# https://dashboard.stripe.com/test/webhooks
-# Endpoint URL: https://abc123.ngrok.io/api/webhooks/stripe
-# Get webhook secret from dashboard and add to .env
 ```
 
 9. Start the server:
