@@ -212,6 +212,7 @@ class OrderService {
       description: `Invoice for Order #${orderId.substring(0, 8)}`,
     });
 
+    
     await stripe.invoiceItems.create({
       customer: stripeCustomerId,
       invoice: invoice.id,
