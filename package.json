@@ -17,7 +17,7 @@
     "stripe:trigger:invoice_created": "stripe trigger invoice.created"
   },
   "keywords": ["stripe", "subscription", "billing", "webhooks"],
-  "author": "",
+  "author": "Olutosin Anjorin",
   "license": "MIT",
   "dependencies": {
     "express": "^4.18.2",
