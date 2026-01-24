@@ -1,0 +1,59 @@
+{
+  "name": "sell-abroad-test",
+  "version": "1.0.0",
+  "description": "Stripe Subscription + Off-Session Billing + Webhooks + Async Job Queue",
+  "main": "dist/server.js",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "db:migrate": "tsx src/database/migrate.ts",
+    "db:seed": "tsx src/database/seed.ts",
+    "stripe:listen": "stripe listen --forward-to localhost:3000/api/webhooks/stripe",
+    "stripe:secret": "stripe listen --print-secret",
+    "stripe:trigger:payment_succeeded": "stripe trigger invoice.payment_succeeded",
+    "stripe:trigger:payment_failed": "stripe trigger invoice.payment_failed",
+    "stripe:trigger:subscription_updated": "stripe trigger customer.subscription.updated",
+    "stripe:trigger:invoice_created": "stripe trigger invoice.created"
+  },
+  "keywords": ["stripe", "subscription", "billing", "webhooks"],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.18.2",
+    "stripe": "^14.10.0",
+    "pg": "^8.11.3",
+    "sequelize": "^6.35.2",
+    "jsonwebtoken": "^9.0.2",
+    "bcryptjs": "^2.4.3",
+    "bullmq": "^5.1.4",
+    "ioredis": "^5.3.2",
+    "dotenv": "^16.3.1",
+    "winston": "^3.11.0",
+    "joi": "^17.11.0",
+    "cors": "^2.8.5",
+    "helmet": "^7.1.0",
+    "compression": "^1.7.4",
+    "swagger-jsdoc": "^6.2.8",
+    "swagger-ui-express": "^5.0.1",
+    "uuid": "^9.0.1",
+    "nodemailer": "^6.9.8"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^20.10.8",
+    "@types/jsonwebtoken": "^9.0.5",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/cors": "^2.8.17",
+    "@types/compression": "^1.7.5",
+    "@types/swagger-jsdoc": "^6.0.4",
+    "@types/swagger-ui-express": "^4.1.8",
+    "@types/uuid": "^9.0.8",
+    "@types/nodemailer": "^6.4.14",
+    "typescript": "^5.3.3",
+    "tsx": "^4.7.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
