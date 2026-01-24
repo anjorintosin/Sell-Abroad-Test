@@ -152,14 +152,14 @@ async function getOrCreatePrice(
 async function seedSubscriptionPlans() {
   try {
     if (!env.stripe.secretKey || env.stripe.secretKey.trim() === '') {
-      logger.error('❌ STRIPE_SECRET_KEY is not set in environment variables');
+      logger.error('STRIPE_SECRET_KEY is not set in environment variables');
       logger.error('   Please set STRIPE_SECRET_KEY in your .env file to create Stripe products and prices');
       process.exit(1);
     }
 
     await sequelize.authenticate();
     logger.info('Database connection established for seeding');
-    logger.info('🔄 Creating Stripe products and prices...');
+    logger.info('Creating Stripe products and prices...');
 
     const productCache: Record<string, string> = {};
     let created = 0;
@@ -201,7 +201,7 @@ async function seedSubscriptionPlans() {
           is_active: planData.is_active,
         });
 
-        logger.info(`✅ Created subscription plan: ${planData.name} (Price: ${priceId})`);
+        logger.info(`Created subscription plan: ${planData.name} (Price: ${priceId})`);
         created++;
       } catch (error: any) {
         logger.error(`Error processing plan ${planData.name}:`, error);
@@ -209,8 +209,8 @@ async function seedSubscriptionPlans() {
       }
     }
 
-    logger.info(`\n✨ Seeding completed: ${created} plans created, ${skipped} plans skipped`);
-    logger.info('✅ All subscription plans are now linked to real Stripe products and prices!');
+    logger.info(`\nSeeding completed: ${created} plans created, ${skipped} plans skipped`);
+    logger.info('All subscription plans are now linked to real Stripe products and prices.');
     await sequelize.close();
     process.exit(0);
   } catch (error) {
