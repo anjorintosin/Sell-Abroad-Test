@@ -121,9 +121,8 @@ SMTP_FROM_NAME=SellAbroad
 FRONTEND_URL=http://localhost:5173
 ```
 
-**Note:** For Gmail, you need to use an [App Password](https://myaccount.google.com/apppasswords), not your regular password. See [EMAIL_SETUP.md](./EMAIL_SETUP.md) for detailed setup instructions.
-
-**Note:** For Stripe webhook testing, you'll need to install Stripe CLI. See [STRIPE_CLI_SETUP.md](./STRIPE_CLI_SETUP.md) for detailed installation and setup instructions.
+**Note:** For Gmail, you need to use an [App Password](https://myaccount.google.com/apppasswords), not your regular password. 
+**Note:** For Stripe webhook testing, you'll need to install Stripe CLI.
 
 4. Create the database:
 ```bash
