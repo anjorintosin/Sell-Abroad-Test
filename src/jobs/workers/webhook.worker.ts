@@ -1,7 +1,7 @@
 import { Worker, Job } from 'bullmq';
 import { bullmqConnection } from '@config/redis';
+import sequelize from '@config/database';
 import webhookService from '@modules/webhooks/webhook.service';
-import stripeEventRepository from '@modules/webhooks/stripe-event.repository';
 import stripe from '@config/stripe';
 import logger from '@shared/utils/logger';
 import { QUEUE, LOG } from '@shared/constants';
@@ -20,7 +20,7 @@ class WebhookWorker {
     this.worker = new Worker<WebhookJobData>(
       QUEUE.WEBHOOK_PROCESSING,
       async (job: Job<WebhookJobData>) => {
-        const { eventId, stripeEventId, eventType, eventData } = job.data;
+        const { eventId, stripeEventId, eventType } = job.data;
 
         logger.info(LOG.WORKER.JOB_STARTED, {
           jobId: job.id,
@@ -32,9 +32,9 @@ class WebhookWorker {
         try {
           const event = await stripe.events.retrieve(stripeEventId);
 
-          await webhookService.processEvent(event);
-
-          await stripeEventRepository.markAsProcessed(eventId);
+          await sequelize.transaction(async (tx) => {
+            await webhookService.processEvent(event, tx);
+          });
 
           logger.info(LOG.WORKER.JOB_COMPLETED, {
             jobId: job.id,
@@ -84,9 +84,9 @@ class WebhookWorker {
     logger.info(LOG.WORKER.WEBHOOK_WORKER_STARTED);
   }
 
-  stop() {
+  async stop(): Promise<void> {
     if (this.worker) {
-      this.worker.close();
+      await this.worker.close();
       this.worker = null;
       logger.info(LOG.WORKER.WEBHOOK_WORKER_STOPPED);
     }

@@ -68,7 +68,17 @@ const env: EnvironmentConfig = {
     priceId: process.env.STRIPE_PRICE_ID || 'price_test',
   },
   jwt: {
-    secret: process.env.JWT_SECRET || 'your-secret-key',
+    secret: (() => {
+      const secret = process.env.JWT_SECRET;
+      const isProd = (process.env.NODE_ENV || 'development') === 'production';
+      if (!secret || secret.trim() === '' || secret === 'your-secret-key') {
+        if (isProd) {
+          throw new Error('JWT_SECRET must be set to a secure value in production. Do not use default or empty.');
+        }
+        return secret || 'your-secret-key';
+      }
+      return secret;
+    })(),
     expiresIn: process.env.JWT_EXPIRES_IN || '7d',
   },
   smtp: {

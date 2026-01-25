@@ -12,9 +12,9 @@ class SubscriptionController {
         return ResponseFormatter.unauthorized(res);
       }
 
-      const planId = req.body?.planId;
+      const planId = req.body?.planId ?? undefined;
       const result = await subscriptionService.create(req.merchant.id, planId);
-      return ResponseFormatter.success(res, result, 'Subscription created successfully', 201);
+      return ResponseFormatter.success(res, result, 'SetupIntent created. See data.nextStep for when to call confirm.', 201);
     } catch (error: any) {
       if (error instanceof AppError) {
         throw error;
@@ -26,6 +26,29 @@ class SubscriptionController {
         stack: error.stack,
       });
       return ResponseFormatter.error(res, error.message || 'Failed to create subscription', 400);
+    }
+  }
+
+  async confirm(req: AuthRequest, res: Response): Promise<Response> {
+    try {
+      if (!req.merchant) {
+        return ResponseFormatter.unauthorized(res);
+      }
+
+      const setupIntentId = req.body.setupIntentId as string;
+      const result = await subscriptionService.confirm(req.merchant.id, setupIntentId);
+      return ResponseFormatter.success(res, result, 'Subscription created successfully', 201);
+    } catch (error: any) {
+      if (error instanceof AppError) {
+        throw error;
+      }
+      logger.error('Confirm subscription error:', {
+        requestId: req.requestId,
+        merchantId: req.merchant?.id,
+        error: error.message,
+        stack: error.stack,
+      });
+      return ResponseFormatter.error(res, error.message || 'Failed to confirm subscription', 400);
     }
   }
 

@@ -11,3 +11,7 @@ export const createOrderSchema = Joi.object({
     'string.length': VALIDATION.ORDER.CURRENCY_LENGTH,
   }),
 });
+
+export const orderIdParamSchema = Joi.object({
+  id: Joi.string().uuid().required(),
+});

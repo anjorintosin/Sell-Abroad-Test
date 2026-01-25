@@ -10,8 +10,12 @@ export const errorHandler = (
   res: Response,
   next: NextFunction
 ): void => {
+  if (res.headersSent) {
+    return;
+  }
+
   const requestId = req.requestId || 'unknown';
-  
+
   if (err instanceof AppError) {
     logger.error('Application Error:', {
       requestId,

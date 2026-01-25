@@ -1,3 +1,4 @@
+import { Transaction } from 'sequelize';
 import stripe from '@config/stripe';
 import env from '@config/env';
 import stripeEventRepository from './stripe-event.repository';
@@ -152,7 +153,7 @@ class WebhookService {
     return persistedEvent;
   }
 
-  async processInvoicePaymentSucceeded(event: Stripe.Event) {
+  async processInvoicePaymentSucceeded(event: Stripe.Event, tx?: Transaction) {
     const invoice = await this.resolveInvoiceFromEvent(event);
     const subscriptionId = invoice.subscription as string;
     const customerId = invoice.customer as string;
@@ -175,7 +176,7 @@ class WebhookService {
         });
         try {
           const stripeSubscription = await stripe.subscriptions.retrieve(subscriptionId);
-          await subscriptionService.updateFromStripeEvent(stripeSubscription);
+          await subscriptionService.updateFromStripeEvent(stripeSubscription, tx ? { transaction: tx } : undefined);
           logger.info(LOG.WEBHOOK.SUBSCRIPTION_UPDATED_SUCCESSFULLY, {
             subscriptionId,
             newStatus: stripeSubscription.status,
@@ -198,7 +199,11 @@ class WebhookService {
     }
 
     if (invoice.id && !subscriptionId) {
-      const order = await orderService.updateByStripeInvoiceId(invoice.id, ORDER_STATUS.PAID);
+      const order = await orderService.updateByStripeInvoiceId(
+        invoice.id,
+        ORDER_STATUS.PAID,
+        tx ? { transaction: tx } : undefined
+      );
 
       if (order) {
         logger.info(LOG.WEBHOOK.ORDER_PAID, {
@@ -252,7 +257,7 @@ class WebhookService {
     }
   }
 
-  async processInvoicePaymentFailed(event: Stripe.Event) {
+  async processInvoicePaymentFailed(event: Stripe.Event, tx?: Transaction) {
     const invoice = await this.resolveInvoiceFromEvent(event);
     const subscriptionId = invoice.subscription as string;
     const customerId = invoice.customer as string;
@@ -275,7 +280,7 @@ class WebhookService {
         });
         try {
           const stripeSubscription = await stripe.subscriptions.retrieve(subscriptionId);
-          await subscriptionService.updateFromStripeEvent(stripeSubscription);
+          await subscriptionService.updateFromStripeEvent(stripeSubscription, tx ? { transaction: tx } : undefined);
           logger.info(LOG.WEBHOOK.SUBSCRIPTION_UPDATED_SUCCESSFULLY, {
             subscriptionId,
             newStatus: stripeSubscription.status,
@@ -298,7 +303,11 @@ class WebhookService {
     }
 
     if (invoice.id && !subscriptionId) {
-      const order = await orderService.updateByStripeInvoiceId(invoice.id, ORDER_STATUS.PAYMENT_FAILED);
+      const order = await orderService.updateByStripeInvoiceId(
+        invoice.id,
+        ORDER_STATUS.PAYMENT_FAILED,
+        tx ? { transaction: tx } : undefined
+      );
 
       if (order) {
         logger.info(LOG.WEBHOOK.ORDER_PAYMENT_FAILED, {
@@ -356,7 +365,7 @@ class WebhookService {
   }
 
 
-  async processSubscriptionUpdated(event: Stripe.Event) {
+  async processSubscriptionUpdated(event: Stripe.Event, tx?: Transaction) {
     const subscription = event.data.object as Stripe.Subscription;
 
     logger.info(LOG.WEBHOOK.EVENT_SUBSCRIPTION_UPDATED, {
@@ -365,12 +374,12 @@ class WebhookService {
       customerId: subscription.customer as string,
     });
 
-    await subscriptionService.updateFromStripeEvent(subscription);
+    await subscriptionService.updateFromStripeEvent(subscription, tx ? { transaction: tx } : undefined);
   }
 
-  async processEvent(event: Stripe.Event) {
-    const transaction = await stripeEventRepository.findByStripeEventId(event.id);
-    if (transaction && transaction.processed) {
+  async processEvent(event: Stripe.Event, tx?: Transaction) {
+    const persistedEvent = await stripeEventRepository.findByStripeEventId(event.id);
+    if (persistedEvent && persistedEvent.processed) {
       logger.info(LOG.WEBHOOK.EVENT_ALREADY_PROCESSED, {
         eventId: event.id,
         eventType: event.type,
@@ -381,14 +390,14 @@ class WebhookService {
     try {
       const eventType = event.type as string;
       if (eventType === STRIPE_EVENT.INVOICE_PAYMENT_PAID || eventType === STRIPE_EVENT.INVOICE_PAYMENT_SUCCEEDED) {
-        await this.processInvoicePaymentSucceeded(event);
+        await this.processInvoicePaymentSucceeded(event, tx);
       } else {
         switch (event.type) {
           case STRIPE_EVENT.INVOICE_PAYMENT_FAILED:
-            await this.processInvoicePaymentFailed(event);
+            await this.processInvoicePaymentFailed(event, tx);
             break;
           case STRIPE_EVENT.CUSTOMER_SUBSCRIPTION_UPDATED:
-            await this.processSubscriptionUpdated(event);
+            await this.processSubscriptionUpdated(event, tx);
             break;
           default:
             logger.info(LOG.WEBHOOK.EVENT_UNHANDLED, {
@@ -398,8 +407,8 @@ class WebhookService {
         }
       }
 
-      if (transaction) {
-        await stripeEventRepository.markAsProcessed(transaction.id);
+      if (persistedEvent) {
+        await stripeEventRepository.markAsProcessed(persistedEvent.id, tx ? { transaction: tx } : undefined);
       }
     } catch (error: any) {
       logger.error(LOG.WEBHOOK.EVENT_PROCESSING_FAILED, {

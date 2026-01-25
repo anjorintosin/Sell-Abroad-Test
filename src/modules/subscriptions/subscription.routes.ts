@@ -1,6 +1,12 @@
 import { Router } from 'express';
 import subscriptionController from './subscription.controller';
 import { authenticate } from '@shared/middleware/auth.middleware';
+import { validate, validateParams } from '@shared/middleware/validation.middleware';
+import {
+  createSubscriptionSchema,
+  confirmSubscriptionSchema,
+  subscriptionIdParamSchema,
+} from './subscription.validation';
 import asyncHandler from '@shared/utils/async-handler';
 
 const router = Router();
@@ -9,11 +15,14 @@ const router = Router();
  * @swagger
  * /subscriptions:
  *   post:
- *     summary: Create a subscription for the authenticated merchant
+ *     summary: Create SetupIntent (step 1 of 2)
  *     tags: [Subscriptions]
  *     security:
  *       - bearerAuth: []
- *     description: Creates a subscription for the merchant authenticated via JWT token. Merchant ID is automatically extracted from the token.
+ *     description: |
+ *       Creates a SetupIntent only. Use clientSecret with Stripe.js (e.g. confirmCardSetup).
+ *       **When to call confirm:** After the user completes the Stripe.js flow and it succeeds,
+ *       call POST /subscriptions/confirm with { setupIntentId } to create the subscription.
  *     requestBody:
  *       required: false
  *       content:
@@ -28,7 +37,7 @@ const router = Router();
  *                 example: "550e8400-e29b-41d4-a716-446655440000"
  *     responses:
  *       201:
- *         description: Subscription created successfully
+ *         description: SetupIntent created. Use clientSecret with Stripe.js, then call /subscriptions/confirm.
  *         content:
  *           application/json:
  *             schema:
@@ -41,30 +50,20 @@ const router = Router();
  *                 data:
  *                   type: object
  *                   properties:
- *                     subscriptionId:
+ *                     setupIntentId:
  *                       type: string
- *                       example: sub_1234567890
- *                     status:
- *                       type: string
- *                       enum: [incomplete, active, trialing]
+ *                       example: seti_1234567890
+ *                       description: Pass this to POST /subscriptions/confirm after Stripe.js succeeds.
  *                     clientSecret:
  *                       type: string
- *                       nullable: true
- *                       description: Required for 3DS authentication if payment method requires action. Use with Stripe.js for custom payment UI.
- *                       example: pi_1234567890_secret_xxx
- *                     checkoutUrl:
- *                       type: string
- *                       nullable: true
- *                       description: Stripe Checkout payment link. Redirect user to this URL to complete payment. Handles 3DS automatically.
- *                       example: https://invoice.stripe.com/i/acct_xxx/xxx
+ *                       description: Use with stripe.confirmCardSetup(clientSecret) to collect card and create mandate.
+ *                       example: seti_xxx_secret_xxx
  *                     requires3DS:
  *                       type: boolean
- *                       description: Indicates if 3DS (3D Secure) authentication is required. If true, clientSecret will be provided.
- *                       example: true
- *                     requiresPayment:
- *                       type: boolean
- *                       description: Indicates if payment is required to activate the subscription. If true, use checkoutUrl to complete payment.
- *                       example: true
+ *                       description: True if 3DS may be required. Stripe.js handles it.
+ *                     nextStep:
+ *                       type: string
+ *                       description: When to call confirm API (after Stripe.js succeeds).
  *       401:
  *         description: Unauthorized
  *       409:
@@ -147,9 +146,52 @@ const router = Router();
  *       404:
  *         description: Subscription not found
  */
+/**
+ * @swagger
+ * /subscriptions/confirm:
+ *   post:
+ *     summary: Confirm subscription (step 2 of 2)
+ *     tags: [Subscriptions]
+ *     security:
+ *       - bearerAuth: []
+ *     description: |
+ *       **When to call:** After the user completes Stripe.js (e.g. confirmCardSetup(clientSecret))
+ *       and it succeeds. The SetupIntent is then "succeeded" and the payment method has a mandate.
+ *       Call this with the setupIntentId from step 1 to create the subscription.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [setupIntentId]
+ *             properties:
+ *               setupIntentId:
+ *                 type: string
+ *                 example: seti_1234567890
+ *                 description: From POST /subscriptions response. Use after Stripe.js confirms.
+ *     responses:
+ *       201:
+ *         description: Subscription created successfully
+ *       400:
+ *         description: setupIntentId required, or SetupIntent not confirmed / invalid
+ *       401:
+ *         description: Unauthorized
+ *       409:
+ *         description: SetupIntent not succeeded, or merchant already has active subscription
+ */
 router.use(authenticate);
 router.get('/', asyncHandler(subscriptionController.getByMerchantId.bind(subscriptionController)));
-router.post('/', asyncHandler(subscriptionController.create.bind(subscriptionController)));
+router.post(
+  '/',
+  validate(createSubscriptionSchema),
+  asyncHandler(subscriptionController.create.bind(subscriptionController))
+);
+router.post(
+  '/confirm',
+  validate(confirmSubscriptionSchema),
+  asyncHandler(subscriptionController.confirm.bind(subscriptionController))
+);
 
 /**
  * @swagger
@@ -189,6 +231,10 @@ router.post('/', asyncHandler(subscriptionController.create.bind(subscriptionCon
  *       404:
  *         description: Subscription not found
  */
-router.get('/:subscriptionId', asyncHandler(subscriptionController.getById.bind(subscriptionController)));
+router.get(
+  '/:subscriptionId',
+  validateParams(subscriptionIdParamSchema),
+  asyncHandler(subscriptionController.getById.bind(subscriptionController))
+);
 
 export default router;

@@ -45,13 +45,17 @@ class OrderRepository {
 
   async updateByStripeInvoiceId(
     stripeInvoiceId: string,
-    data: Partial<Order>
+    data: Partial<Order>,
+    opts?: { transaction?: import('sequelize').Transaction }
   ): Promise<Order | null> {
-    const order = await Order.findOne({ where: { stripe_invoice_id: stripeInvoiceId } });
+    const order = await Order.findOne({
+      where: { stripe_invoice_id: stripeInvoiceId },
+      ...(opts?.transaction && { transaction: opts.transaction }),
+    });
     if (!order) {
       return null;
     }
-    await order.update(data);
+    await order.update(data, opts?.transaction ? { transaction: opts.transaction } : {});
     return order;
   }
 }

@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import orderController from './order.controller';
 import { authenticate } from '@shared/middleware/auth.middleware';
-import { validate } from '@shared/middleware/validation.middleware';
-import { createOrderSchema } from './order.validation';
+import { validate, validateParams } from '@shared/middleware/validation.middleware';
+import { createOrderSchema, orderIdParamSchema } from './order.validation';
 import asyncHandler from '@shared/utils/async-handler';
 
 const router = Router();
@@ -197,6 +197,10 @@ router.post('/', validate(createOrderSchema), asyncHandler(orderController.creat
  *       404:
  *         description: Order not found
  */
-router.get('/:id', asyncHandler(orderController.getById.bind(orderController)));
+router.get(
+  '/:id',
+  validateParams(orderIdParamSchema),
+  asyncHandler(orderController.getById.bind(orderController))
+);
 
 export default router;

@@ -2,10 +2,22 @@ import { Sequelize } from 'sequelize';
 import env from './env';
 import logger from '@shared/utils/logger';
 
+const SAFE_DB_NAME_REGEX = /^[a-zA-Z0-9_]+$/;
+
+function sanitizeDbName(name: string): string {
+  if (!name || !SAFE_DB_NAME_REGEX.test(name)) {
+    logger.warn('Database name contains invalid characters (use only alphanumeric and underscore). Using default.');
+    return 'sellabroad_test';
+  }
+  return name;
+}
+
+const effectiveDbName = sanitizeDbName(env.db.name);
+
 const sequelize = new Sequelize({
   host: env.db.host,
   port: env.db.port,
-  database: env.db.name,
+  database: effectiveDbName,
   username: env.db.user,
   password: env.db.password,
   dialect: 'postgres',
@@ -38,22 +50,23 @@ export const initializeDatabase = async (): Promise<void> => {
     await defaultSequelize.authenticate();
 
     const [results] = await defaultSequelize.query(
-      `SELECT 1 FROM pg_database WHERE datname = '${env.db.name}'`
+      `SELECT 1 FROM pg_database WHERE datname = :dbName`,
+      { replacements: { dbName: effectiveDbName } }
     ) as [Array<{ [key: string]: unknown }>, unknown];
 
     if (results.length === 0) {
       try {
-        await defaultSequelize.query(`CREATE DATABASE ${env.db.name}`);
-        logger.info(`Database '${env.db.name}' created successfully`);
+        await defaultSequelize.query(`CREATE DATABASE ${effectiveDbName}`);
+        logger.info(`Database '${effectiveDbName}' created successfully`);
       } catch (createError: any) {
         if (createError.message?.includes('permission denied')) {
-          logger.warn(`Permission denied to create database '${env.db.name}'. Assuming it already exists or will be created by database admin.`);
+          logger.warn(`Permission denied to create database '${effectiveDbName}'. Assuming it already exists or will be created by database admin.`);
         } else {
           throw createError;
         }
       }
     } else {
-      logger.info(`Database '${env.db.name}' already exists`);
+      logger.info(`Database '${effectiveDbName}' already exists`);
     }
 
     await defaultSequelize.close();

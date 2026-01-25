@@ -1,3 +1,4 @@
+import { Transaction } from 'sequelize';
 import StripeEvent from './stripe-event.model';
 
 class StripeEventRepository {
@@ -14,13 +15,13 @@ class StripeEventRepository {
     return StripeEvent.findOne({ where: { stripe_event_id: stripeEventId } });
   }
 
-  async markAsProcessed(id: string): Promise<void> {
-    const event = await StripeEvent.findByPk(id);
+  async markAsProcessed(id: string, opts?: { transaction?: Transaction }): Promise<void> {
+    const event = await StripeEvent.findByPk(id, opts ? { transaction: opts.transaction } : {});
     if (event) {
-      await event.update({
-        processed: true,
-        processed_at: new Date(),
-      });
+      await event.update(
+        { processed: true, processed_at: new Date() },
+        opts?.transaction ? { transaction: opts.transaction } : {}
+      );
     }
   }
 }

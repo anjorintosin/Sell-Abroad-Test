@@ -48,15 +48,17 @@ class SubscriptionRepository {
 
   async updateByStripeSubscriptionId(
     stripeSubscriptionId: string,
-    data: Partial<Subscription>
+    data: Partial<Subscription>,
+    opts?: { transaction?: import('sequelize').Transaction }
   ): Promise<Subscription | null> {
     const subscription = await Subscription.findOne({
       where: { stripe_subscription_id: stripeSubscriptionId },
+      ...(opts?.transaction && { transaction: opts.transaction }),
     });
     if (!subscription) {
       return null;
     }
-    await subscription.update(data);
+    await subscription.update(data, opts?.transaction ? { transaction: opts.transaction } : {});
     return subscription;
   }
 }

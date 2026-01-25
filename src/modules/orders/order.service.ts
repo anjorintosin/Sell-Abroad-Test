@@ -60,7 +60,11 @@ class OrderService {
     return orderRepository.findByStripeInvoiceId(stripeInvoiceId);
   }
 
-  async updateByStripeInvoiceId(stripeInvoiceId: string, status: OrderPaidStatus): Promise<Order | null> {
+  async updateByStripeInvoiceId(
+    stripeInvoiceId: string,
+    status: OrderPaidStatus,
+    opts?: { transaction?: import('sequelize').Transaction }
+  ): Promise<Order | null> {
     const order = await orderRepository.findByStripeInvoiceId(stripeInvoiceId);
     if (!order) {
       logger.warn(LOG.ORDER.ORDER_NOT_FOUND_BY_INVOICE, {
@@ -69,9 +73,11 @@ class OrderService {
       return null;
     }
 
-    await orderRepository.updateByStripeInvoiceId(stripeInvoiceId, {
-      status,
-    });
+    await orderRepository.updateByStripeInvoiceId(
+      stripeInvoiceId,
+      { status },
+      opts
+    );
 
     logger.info(LOG.ORDER.ACTION_UPDATED_BY_INVOICE, {
       orderId: order.id,

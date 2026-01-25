@@ -20,14 +20,14 @@ async function startServer() {
       logger.info(`Swagger Documentation: http://localhost:${PORT}/api-docs`);
     });
 
-    const gracefulShutdown = async (signal: string) => {
+    const gracefulShutdown = (signal: string) => {
       logger.info(`${signal} received. Starting graceful shutdown...`);
 
       server.close(async () => {
         logger.info('HTTP server closed');
 
         try {
-          webhookWorker.stop();
+          await webhookWorker.stop();
           process.exit(0);
         } catch (error) {
           logger.error('Error during shutdown:', error);
